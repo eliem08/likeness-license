@@ -51,7 +51,12 @@ def load(path: str) -> Registry:
         t = rec["terms"]
         for k in ("allowed_uses", "territories", "prohibited"):
             t[k] = set(t[k])
-        reg.owners[owner] = {"kind": rec["kind"], "fingerprints": rec["fingerprints"], "terms": Terms(**t)}
+        reg.owners[owner] = {
+            "kind": rec["kind"],
+            "fingerprints": rec["fingerprints"],
+            "perceptual": rec.get("perceptual", []),
+            "terms": Terms(**t),
+        }
     reg.licenses, reg.usage = doc.get("licenses", {}), doc.get("usage", {})
     reg.revoked = set(doc.get("revoked", []))
     reg._ids = itertools.count(int(doc.get("next_id", 1)))
@@ -66,7 +71,12 @@ def save(reg: Registry, path: str):
         t = asdict(rec["terms"])
         for k in ("allowed_uses", "territories", "prohibited"):
             t[k] = sorted(t[k])
-        owners[owner] = {"kind": rec["kind"], "fingerprints": rec["fingerprints"], "terms": t}
+        owners[owner] = {
+            "kind": rec["kind"],
+            "fingerprints": rec["fingerprints"],
+            "perceptual": rec.get("perceptual", []),
+            "terms": t,
+        }
     doc = {
         "owners": owners,
         "licenses": reg.licenses,
@@ -153,11 +163,17 @@ def _run(reg: Registry, a) -> int:
     c = a.cmd
     if c == "owner-register":
         terms = Terms(set(a.uses), set(a.territories), a.max_days, a.exclusive_available)
-        reg.register(a.owner, [_media(a.media)], a.kind, terms)
+        rec = reg.register(a.owner, [_media(a.media)], a.kind, terms)
         print(f"registered {a.owner} ({a.kind}); licensable for {', '.join(sorted(a.uses))}")
+        if a.kind == "face":
+            print(
+                "  copies of this photo (resized, re-saved) will match too"
+                if rec["perceptual"]
+                else "  matches this exact file only: send a JPEG or PNG so re-saved copies match too"
+            )
     elif c == "whose":
-        owner = reg.owner_of(_media(a.media))
-        print(f"registered to {owner}" if owner else "not registered")
+        owner, how = reg.match(_media(a.media))
+        print(f"registered to {owner}: matches {how}" if owner else "not registered")
         return 0 if owner else 1
     elif c == "license":
         cert = reg.request(a.owner, a.licensee, a.use, a.territory, _day(a.start), a.days, a.exclusive, set(a.purpose))

@@ -120,6 +120,25 @@ likeness-license payout-send                                            # pay it
   (Checkout, Payment Links or invoices). Stripe refuses a transfer the balance cannot cover.
 - It is built to Stripe's Connect API and tested against a stand-in, not yet against a live account.
 
+## Copies of a registered photo are recognised
+
+```bash
+likeness-license owner-register maya examples/sample-face.jpg --kind face --uses advertising
+likeness-license whose examples/sample-face-resaved.jpg
+#   registered to maya: matches a copy of a registered photo (2 of 64 bits differ)
+```
+
+- **Copies match:** a face photo is fingerprinted by how it looks, not only by its exact bytes. Resized,
+  re-saved as JPEG, brightened, lightly cropped and greyscale copies of the test photo were 0 to 3 bits from
+  the original; different photos were more than 20 apart. A match needs 10 bits or fewer.
+- **No double claims:** registering a copy of someone else's photo is refused as a dispute.
+- **What it does not do:** it does not recognise the same person in a different photo. That needs a face
+  model and is still on the roadmap, as is voice matching.
+- **Formats:** standard JPEG and PNG (up to 4 megapixels), with no dependencies.
+  - Progressive JPEG, WebP, HEIC and GIF register as the exact file only, and the output says so.
+  - A phone's rotation flag is not applied, so a copy rotated by its metadata will not match.
+- Tested on generated test photos, not yet on real talent photos.
+
 ## Roadmap
 
 - Content credentials (C2PA) embedding licence IDs into generated media

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import hmac
 import itertools
@@ -11,6 +12,8 @@ import os
 import secrets
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+
+from .imagehash import MATCH_BITS, ImageError, dhash, distance
 
 __all__ = ["Terms", "Registry", "LicenseError"]
 
@@ -55,16 +58,46 @@ class Registry:
 
     def register(self, owner: str, media: list[bytes], kind: str, terms: Terms) -> dict:
         prints = sorted(hashlib.sha256(m).hexdigest() for m in media)
+        looks = []  # photos also match when resized or re-saved; other formats match as the exact file only
+        for m in media if kind == "face" else []:
+            with contextlib.suppress(ImageError):
+                looks.append(dhash(m))
+        looks = sorted(set(looks))
         for other, rec in self.owners.items():
+            if other == owner:
+                continue
             taken = set(prints) & set(rec["fingerprints"])
-            if other != owner and taken:
-                raise LicenseError(f"{len(taken)} fingerprint(s) already registered to another owner; dispute required")
-        self.owners[owner] = {"kind": kind, "fingerprints": prints, "terms": terms}
-        return {"owner": owner, "fingerprints": prints}
+            near = [h for h in looks for o in rec.get("perceptual", []) if distance(h, o) <= MATCH_BITS]
+            if taken or near:
+                raise LicenseError(
+                    f"{len(taken) or len(near)} photo(s) already registered to another owner"
+                    f"{'' if taken else ' (a copy of the same photo)'}; dispute required"
+                )
+        self.owners[owner] = {"kind": kind, "fingerprints": prints, "perceptual": looks, "terms": terms}
+        return {"owner": owner, "fingerprints": prints, "perceptual": looks}
+
+    def match(self, media: bytes) -> tuple[str | None, str]:
+        """(owner, how it matched): the exact file first, then a copy of a registered photo."""
+        h = hashlib.sha256(media).hexdigest()
+        exact = next((o for o, rec in self.owners.items() if h in rec["fingerprints"]), None)
+        if exact:
+            return exact, "the exact file"
+        if not any(rec.get("perceptual") for rec in self.owners.values()):
+            return None, ""
+        try:
+            look = dhash(media)
+        except ImageError:
+            return None, ""
+        best = min(
+            ((distance(look, o), owner) for owner, rec in self.owners.items() for o in rec.get("perceptual", [])),
+            default=(65, None),
+        )
+        if best[0] <= MATCH_BITS:
+            return best[1], f"a copy of a registered photo ({best[0]} of 64 bits differ)"
+        return None, ""
 
     def owner_of(self, media: bytes) -> str | None:
-        h = hashlib.sha256(media).hexdigest()
-        return next((o for o, rec in self.owners.items() if h in rec["fingerprints"]), None)
+        return self.match(media)[0]
 
     def _sign(self, payload: dict) -> str:
         body = base64.urlsafe_b64encode(json.dumps(payload, sort_keys=True).encode()).decode()
