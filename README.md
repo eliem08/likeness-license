@@ -139,6 +139,15 @@ likeness-license whose examples/sample-face-resaved.jpg
   - A phone's rotation flag is not applied, so a copy rotated by its metadata will not match.
 - Tested on generated test photos, not yet on real talent photos.
 
+## Anyone can check a licence (no API key)
+
+`https://<your app>/verify` lets a studio, ad network or platform paste a certificate and see whether it covers
+their use, territory and date, with the reason. Machines call
+`/verify?cert=...&use=advertising&territory=us&format=json`. It reads the same registry as the API, so a
+revoked licence fails at once. The page shows nothing beyond what the certificate itself contains.
+
+This gives licensees a reason to ask talent for a certificate, and talent a reason to register.
+
 ## Roadmap
 
 - Content credentials (C2PA) embedding licence IDs into generated media
